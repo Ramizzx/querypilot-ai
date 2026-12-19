@@ -1,0 +1,32 @@
+# Local configuration and tooling
+.env
+.env.*
+!.env.example
+.local-tools/
+.local/
+.venv/
+.uv-cache/
+.npm-cache/
+.vercel/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# JavaScript
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+playwright-report/
+test-results/
