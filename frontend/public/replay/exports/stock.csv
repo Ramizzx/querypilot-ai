@@ -1,0 +1,6 @@
+region_name,snapshots,low_stock_snapshots,stockout_pct
+South,90,15,0.0
+Asia Pacific,90,0,0.0
+Europe,90,0,0.0
+North,90,0,0.0
+West,90,0,0.0
