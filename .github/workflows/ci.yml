@@ -1,0 +1,98 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python lint, types, unit and SQL policy tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked ruff check backend datasets evaluations scripts
+      - run: uv run --locked mypy backend/app datasets
+      - run: uv run --locked pytest -q backend/tests/test_policy.py
+      - run: uv run --locked pytest -q -m 'not integration'
+
+  frontend:
+    name: Frontend lint, types, and production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  integration:
+    name: Seeded PostgreSQL, evaluation, and browser integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: querypilot_admin
+          POSTGRES_PASSWORD: querypilot-ci-admin
+          POSTGRES_DB: querypilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U querypilot_admin -d querypilot"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      PYTHONPATH: backend:.
+      QP_ADMIN_URL: postgresql://querypilot_admin:querypilot-ci-admin@127.0.0.1:5432/querypilot
+      QP_READER_PASSWORD: querypilot-ci-reader
+      QP_STATE_PASSWORD: querypilot-ci-state
+      QP_DATABASE_URL: postgresql+psycopg://qp_reader:querypilot-ci-reader@127.0.0.1:5432/querypilot
+      QP_TEST_DATABASE_URL: postgresql+psycopg://qp_reader:querypilot-ci-reader@127.0.0.1:5432/querypilot
+      QP_STATE_URL: postgresql+psycopg://qp_state:querypilot-ci-state@127.0.0.1:5432/querypilot
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --locked
+      - run: uv run --locked python -m app.database.bootstrap
+      - run: uv run --locked pytest -q -m integration
+      - run: uv run --locked python -m evaluations.run
+      - run: docker compose config --quiet
+      - run: |
+          uv run --locked python -m app.serve > /tmp/querypilot-backend.log 2>&1 &
+          curl --retry 15 --retry-connrefused --retry-delay 2 --fail --silent http://127.0.0.1:8000/api/health
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend

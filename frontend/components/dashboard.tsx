@@ -84,7 +84,7 @@ export function Dashboard() {
           {item.source === "demo" && !replayOnly && <form className="dashboard-filters" onSubmit={(event) => { event.preventDefault(); void apply(); }}>
             <CalendarDays size={16} /><label>Start <input aria-label="Start date" type="date" value={start} onChange={(event) => setStart(event.target.value)} /></label>
             <label>End (exclusive) <input aria-label="End date" type="date" value={end} onChange={(event) => setEnd(event.target.value)} /></label>
-            <label>Region <select value={region} onChange={(event) => setRegion(event.target.value)}><option value="">All regions</option>
+            <label>Region <select aria-label="Region" value={region} onChange={(event) => setRegion(event.target.value)}><option value="">All regions</option>
               {["North", "South", "Europe", "Asia Pacific", "West"].map((name) => <option key={name}>{name}</option>)}</select></label>
             <button className="secondary-button" disabled={busy}>{busy ? "Running…" : "Apply filters"}</button>
           </form>}

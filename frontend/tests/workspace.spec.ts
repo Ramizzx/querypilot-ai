@@ -53,7 +53,7 @@ test("clarifies, follows context, pins a result, and exports PDF", async ({ page
   expect(downloaded.suggestedFilename()).toMatch(/\.pdf$/);
   await page.getByRole("link", { name: "Saved dashboards" }).click();
   await expect(page.getByRole("heading", { name: "Revenue by region", exact: true })).toBeVisible();
-  await page.getByLabel("Region", { exact: true }).selectOption("South");
+  await page.getByRole("combobox", { name: /Region/ }).selectOption("South");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("cell", { name: "South", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "North", exact: true })).toHaveCount(0);

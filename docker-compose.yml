@@ -1,0 +1,72 @@
+name: querypilot-ai
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: querypilot_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-querypilot-local-admin}
+      POSTGRES_DB: querypilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U querypilot_admin -d querypilot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  seed:
+    image: querypilot-backend:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      QP_ADMIN_URL: postgresql://querypilot_admin:${POSTGRES_PASSWORD:-querypilot-local-admin}@postgres:5432/querypilot
+      QP_READER_PASSWORD: ${QP_READER_PASSWORD:-querypilot-local-reader}
+      QP_STATE_PASSWORD: ${QP_STATE_PASSWORD:-querypilot-local-state}
+    command: ["python", "-m", "app.database.bootstrap"]
+  backend:
+    image: querypilot-backend:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      QP_DATABASE_URL: postgresql+psycopg://qp_reader:${QP_READER_PASSWORD:-querypilot-local-reader}@postgres:5432/querypilot
+      QP_STATE_URL: postgresql+psycopg://qp_state:${QP_STATE_PASSWORD:-querypilot-local-state}@postgres:5432/querypilot
+      QP_REPORT_DATE: ${QP_REPORT_DATE:-2026-01-01}
+      QP_FISCAL_START_MONTH: ${QP_FISCAL_START_MONTH:-1}
+      QP_LIVE_ENABLED: "${QP_LIVE_ENABLED:-false}"
+      QP_PUBLIC_DEMO: "${QP_PUBLIC_DEMO:-false}"
+      QP_ENABLE_SQL: "${QP_ENABLE_SQL:-true}"
+      QP_MODELS: "${QP_MODELS:-[]}"
+      QP_DAILY_COST_LIMIT_USD: "${QP_DAILY_COST_LIMIT_USD:-5}"
+      QP_LIVE_ACCESS_TOKEN: ${QP_LIVE_ACCESS_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      QP_LANGSMITH_ENABLED: "${QP_LANGSMITH_ENABLED:-false}"
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-querypilot-ai}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 6s
+      timeout: 4s
+      retries: 15
+  frontend:
+    build:
+      context: frontend
+      args:
+        QP_BACKEND_ORIGIN: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+volumes:
+  pgdata:
