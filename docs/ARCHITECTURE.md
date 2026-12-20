@@ -25,6 +25,12 @@ flowchart LR
 - SQL runs with bounded result size, per-statement timeouts, connection pool limits, an attempt budget, and an estimated plan ceiling. Approval applies only after validation.
 - Charts come from typed result arrays and an allowlisted renderer. The same evidence objects feed CSV, SQL, Markdown, HTML charts, and PDF exports.
 
+## API and events
+
+FastAPI serves OpenAPI at `/openapi.json` and Swagger UI at `/docs`. Session-scoped requests carry the browser's randomly generated 43-character base64url credential in `X-QueryPilot-Session`. The analysis create endpoint returns a run ID. The client subscribes to `/api/analysis/{id}/events` and uses `Last-Event-ID` to reconnect. If an intermediary delays streaming, the client checks persisted run status and fills in missed events without duplicating them.
+
+Analysis fetch, clarification and approval resume, cancellation, exports and dashboard pins all check ownership. SQL validate and execute share the same policy as the graph. The schema, metric catalog, measured evaluation and readiness endpoints are readable without a session.
+
 ## Deployment profiles
 
 | Profile | Workflow | Data source | State |

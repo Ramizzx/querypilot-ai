@@ -298,10 +298,11 @@ def create_app(
         if len(existing) >= 20:
             raise HTTPException(409, "This dashboard already contains 20 pins.")
         chart = view.report.chart if view.report.chart and view.report.chart.query_id == body.query_id else None
+        recipe = (record.get("intent") or {}).get("recipe")
         item = Pin(id=uuid4().hex, label=body.label, analysis_id=view.id, query_id=body.query_id,
                    question=view.question, mode=view.mode, source=view.source, created_at=view.created_at,
                    evidence=evidence, chart=chart,
-                   filter_question=FILTER_QUESTIONS.get((record.get("intent") or {}).get("recipe")),
+                   filter_question=FILTER_QUESTIONS.get(recipe) if isinstance(recipe, str) else None,
                    kpis=[card for card in view.report.kpis if card.reference.query_id == body.query_id])
         await runtime.store.create(item.id, owner, "pin", item.model_dump(mode="json"))
         return item
