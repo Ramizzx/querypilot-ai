@@ -1,0 +1,183 @@
+schema: analytics
+dataset: meridian-retail-v1
+tables:
+  regions:
+    description: Retail sales regions and their parent markets.
+    key: region_id
+    columns: {region_id: integer, region_name: text, market: text}
+  categories:
+    description: Product category taxonomy.
+    key: category_id
+    columns: {category_id: integer, category_name: text}
+  customers:
+    description: Fictional acquisition cohorts and customer segments.
+    key: customer_id
+    columns: {customer_id: integer, region_id: integer, acquired_at: date, acquisition_channel: text, segment: text}
+  products:
+    description: Fictional product catalog and list prices in USD.
+    key: product_id
+    columns: {product_id: integer, category_id: integer, product_name: text, list_price_usd: numeric, launch_date: date, discontinued_at: date}
+  marketing_campaigns:
+    description: One spend record per campaign and calendar month.
+    key: campaign_id
+    columns: {campaign_id: integer, campaign_name: text, channel: text, month_start: date, spend_usd: numeric}
+  orders:
+    description: Checkout headers with order status and nullable campaign attribution.
+    key: order_id
+    columns: {order_id: integer, customer_id: integer, region_id: integer, campaign_id: integer, order_date: date, status: text}
+  order_items:
+    description: One row per order line with units, unit price and discount.
+    key: order_item_id
+    columns: {order_item_id: integer, order_id: integer, product_id: integer, quantity: integer, unit_price_usd: numeric, discount_pct: numeric}
+  payments:
+    description: One payment record per checkout, including voids.
+    key: payment_id
+    columns: {payment_id: integer, order_id: integer, paid_at: date, payment_method: text, amount_usd: numeric, status: text}
+  returns:
+    description: At most one return record per order line, including partial refunds.
+    key: return_id
+    columns: {return_id: integer, order_item_id: integer, returned_at: date, quantity: integer, refund_usd: numeric, reason: text}
+  web_sessions:
+    description: One row per web visit. Order and customer IDs are nullable.
+    key: session_id
+    columns: {session_id: integer, customer_id: integer, region_id: integer, order_id: integer, campaign_id: integer, session_date: date, device: text}
+  inventory:
+    description: Monthly beginning-of-month stock snapshots by product and region.
+    key: inventory_id
+    columns: {inventory_id: integer, product_id: integer, region_id: integer, snapshot_date: date, on_hand: integer, reorder_point: integer}
+  sales_facts:
+    description: Approved view with one row per completed order line and booked sales, refunds and net sales in USD.
+    key: order_item_id
+    kind: view
+    columns: {order_item_id: integer, order_id: integer, customer_id: integer, order_date: date, campaign_id: integer, product_id: integer, product_name: text, category_name: text, region_name: text, segment: text, acquisition_channel: text, campaign_name: text, quantity: integer, gross_usd: numeric, booked_usd: numeric, refund_usd: numeric, net_usd: numeric, returned_units: integer}
+relationships:
+  - {source: customers.region_id, target: regions.region_id}
+  - {source: products.category_id, target: categories.category_id}
+  - {source: orders.customer_id, target: customers.customer_id}
+  - {source: orders.region_id, target: regions.region_id}
+  - {source: orders.campaign_id, target: marketing_campaigns.campaign_id}
+  - {source: order_items.order_id, target: orders.order_id}
+  - {source: order_items.product_id, target: products.product_id}
+  - {source: payments.order_id, target: orders.order_id, cardinality: one-to-one}
+  - {source: returns.order_item_id, target: order_items.order_item_id, cardinality: one-to-one}
+  - {source: web_sessions.customer_id, target: customers.customer_id}
+  - {source: web_sessions.region_id, target: regions.region_id}
+  - {source: web_sessions.order_id, target: orders.order_id, cardinality: one-to-one}
+  - {source: web_sessions.campaign_id, target: marketing_campaigns.campaign_id}
+  - {source: inventory.product_id, target: products.product_id}
+  - {source: inventory.region_id, target: regions.region_id}
+  - {source: sales_facts.order_id, target: orders.order_id, physical: false}
+  - {source: sales_facts.product_id, target: products.product_id, physical: false}
+  - {source: sales_facts.customer_id, target: customers.customer_id, physical: false}
+  - {source: sales_facts.campaign_id, target: marketing_campaigns.campaign_id, physical: false}
+metrics:
+  gross_revenue:
+    name: Gross revenue
+    description: Full list-price sales for completed orders, before discounts and refunds.
+    calculation: SUM(sales_facts.gross_usd)
+    grain: completed order line
+    date_field: order_date
+    tables: [sales_facts]
+    dimensions: [month, quarter, region_name, category_name, product_name, segment, acquisition_channel, campaign_name]
+    synonyms: [gross sales, gross revenue, list price sales]
+    rules: [USD, Completed orders only]
+  net_revenue:
+    name: Net revenue
+    description: Completed sales after line discounts and observed refunds, attributed to order date.
+    calculation: SUM(sales_facts.net_usd)
+    grain: completed order line
+    date_field: order_date
+    tables: [sales_facts]
+    dimensions: [month, quarter, region_name, category_name, product_name, segment, acquisition_channel, campaign_name]
+    synonyms: [net sales, sales, net revenue, revenue]
+    rules: [USD, Refunds are attributed to the original order period using the full seeded snapshot]
+  average_order_value:
+    name: Average order value
+    description: Net revenue per distinct completed checkout.
+    calculation: SUM(sales_facts.net_usd) / NULLIF(COUNT(DISTINCT sales_facts.order_id), 0)
+    grain: completed order
+    date_field: order_date
+    tables: [sales_facts]
+    dimensions: [month, quarter, region_name, segment, acquisition_channel, campaign_name]
+    synonyms: [aov, basket value, average order value]
+    rules: [Use a distinct order denominator, USD]
+  return_rate:
+    name: Return rate
+    description: Returned units divided by units sold on completed orders.
+    calculation: SUM(sales_facts.returned_units) / NULLIF(SUM(sales_facts.quantity), 0)
+    grain: completed order line
+    date_field: order_date
+    tables: [sales_facts]
+    dimensions: [month, quarter, region_name, category_name, product_name, segment]
+    synonyms: [return rate, returns, returned units]
+    rules: [Scale by 100 for percent, Recent order periods may have incomplete return observation]
+  conversion_rate:
+    name: Conversion rate
+    description: Web sessions linked to a completed order divided by all web sessions.
+    calculation: COUNT(web_sessions.order_id) / NULLIF(COUNT(*), 0)
+    grain: web session
+    date_field: session_date
+    tables: [web_sessions, regions, marketing_campaigns]
+    dimensions: [month, quarter, region_name, device, campaign_name]
+    synonyms: [conversion, conversion rate, web conversion]
+    rules: [Scale by 100 for percent, Preserve unconverted and anonymous sessions in the denominator]
+  customer_retention:
+    name: Customer retention
+    description: Share of customers ordering in the baseline window who also placed a completed order in the equally long comparison window.
+    calculation: COUNT(DISTINCT customers active in both windows) / NULLIF(COUNT(DISTINCT customers active in baseline), 0)
+    grain: customer
+    date_field: order_date
+    tables: [orders, customers]
+    dimensions: [acquisition_channel, segment, cohort_month]
+    synonyms: [repeat purchase, customer retention, retention, churn, returning customers]
+    rules: [Scale by 100 for percent, Churn is the complement of observed retention for the same cohort]
+  customer_acquisition_cost:
+    name: Customer acquisition cost
+    description: Channel campaign spend divided by customers acquired via that channel in the same period.
+    calculation: SUM(marketing_campaigns.spend_usd) / NULLIF(COUNT(DISTINCT customers.customer_id), 0)
+    grain: channel and month
+    date_field: month_start and acquired_at
+    tables: [customers, marketing_campaigns]
+    dimensions: [month, quarter, acquisition_channel]
+    synonyms: [cac, acquisition cost, cost per acquisition]
+    rules: [Aggregate each fact before joining on channel and date, Campaign spend only, USD]
+  mom_growth:
+    name: Month-over-month growth
+    description: Net revenue change relative to the previous complete calendar month.
+    calculation: (current_net - previous_net) / NULLIF(ABS(previous_net), 0)
+    grain: completed month
+    date_field: order_date
+    tables: [sales_facts]
+    dimensions: [month, region_name, category_name, product_name, segment]
+    synonyms: [mom, month over month, monthly growth]
+    rules: [Scale by 100 for percent, Preserve missing periods, Compare complete periods]
+  qoq_growth:
+    name: Quarter-over-quarter growth
+    description: Net revenue change relative to the previous complete fiscal quarter.
+    calculation: (current_net - previous_net) / NULLIF(ABS(previous_net), 0)
+    grain: completed fiscal quarter
+    date_field: order_date
+    tables: [sales_facts]
+    dimensions: [quarter, region_name, category_name, product_name, segment]
+    synonyms: [qoq, quarter over quarter, quarterly growth, declined last quarter]
+    rules: [Scale by 100 for percent, Use configured fiscal calendar, Compare complete periods]
+  marketing_roi:
+    name: Marketing ROI
+    description: Observed campaign-attributed net revenue minus spend, divided by spend.
+    calculation: (attributed_net - spend_usd) / NULLIF(spend_usd, 0)
+    grain: campaign and month
+    date_field: month_start and order_date
+    tables: [marketing_campaigns, sales_facts]
+    dimensions: [campaign_name, channel, month, quarter]
+    synonyms: [roi, return on investment, campaign performance, marketing roi]
+    rules: [Scale by 100 for percent, Aggregate spend and sales separately, Attribution is observational]
+  stockout_rate:
+    name: Stockout rate
+    description: Share of product-region snapshots with zero on-hand units.
+    calculation: SUM(CASE WHEN inventory.on_hand = 0 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0)
+    grain: product-region-month snapshot
+    date_field: snapshot_date
+    tables: [inventory, regions, products]
+    dimensions: [month, region_name, product_name]
+    synonyms: [inventory shortages, stockout, stockouts, stockout rate]
+    rules: [Scale by 100 for percent, Snapshot-based]
