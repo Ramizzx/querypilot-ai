@@ -2,6 +2,8 @@
 
 The public replay serves recorded PostgreSQL analyses without an API key or a database login. A separate long-running FastAPI deployment enables fresh queries, server-sent events, and private persistent checkpoints.
 
+The [public production demo](https://querypilot-ai-blond.vercel.app) runs the replay profile on Vercel. The API and PostgreSQL checkpoint lifecycle were verified locally. Hosting the streaming profile requires a separate long-running service and dedicated PostgreSQL.
+
 ## Vercel frontend
 
 1. Import the GitHub repository and set **Root Directory** to `frontend` and **Framework** to Next.js. Use Node.js 24 and `npm ci`.

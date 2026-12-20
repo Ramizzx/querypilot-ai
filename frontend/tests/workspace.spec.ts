@@ -4,6 +4,7 @@ test("landing presents interactive evidence-backed previews", async ({ page }) =
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "From business questions to verified answers." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Monthly revenue trends" })).toBeVisible();
+  await expect(page.locator(".preview-kpis strong").first()).toBeVisible();
   await page.getByRole("button", { name: "Regional drivers" }).click();
   await expect(page.getByRole("heading", { name: "Regional revenue drivers" })).toBeVisible();
   await page.getByRole("link", { name: "Launch demo" }).first().click();
@@ -62,6 +63,7 @@ test("clarifies, follows context, pins a result, and exports PDF", async ({ page
 test("playground validates and executes reads and rejects mutations", async ({ page }) => {
   test.skip(process.env.QP_E2E_REPLAY === "true", "Recorded deployment disables SQL execution.");
   await page.goto("/sql");
+  await expect(page.locator(".cm-content")).toBeVisible();
   await page.getByRole("button", { name: "Explain SQL" }).click();
   await expect(page.getByRole("heading", { name: "SQL explanation" })).toBeVisible();
   await page.getByRole("button", { name: "Execute validated query" }).click();

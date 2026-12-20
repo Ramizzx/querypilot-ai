@@ -87,12 +87,28 @@ jobs:
       - run: uv run --locked pytest -q -m integration
       - run: uv run --locked python -m evaluations.run
       - run: docker compose config --quiet
-      - run: |
-          uv run --locked python -m app.serve > /tmp/querypilot-backend.log 2>&1 &
-          curl --retry 15 --retry-connrefused --retry-delay 2 --fail --silent http://127.0.0.1:8000/api/health
       - run: npm ci
+        working-directory: frontend
+      - run: npm run build
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
-      - run: npm run test:e2e
-        working-directory: frontend
+      - name: Test the production bundle with Playwright
+        env:
+          QP_E2E_URL: http://127.0.0.1:3000
+        run: |
+          set -euo pipefail
+          cp -a frontend/public frontend/.next/standalone/public
+          cp -a frontend/.next/static frontend/.next/standalone/.next/static
+          backend_log="$(mktemp)"
+          frontend_log="$(mktemp)"
+          uv run --locked python -m app.serve > "$backend_log" 2>&1 &
+          backend_pid=$!
+          HOSTNAME=127.0.0.1 PORT=3000 node frontend/.next/standalone/server.js > "$frontend_log" 2>&1 &
+          frontend_pid=$!
+          trap 'kill "$backend_pid" "$frontend_pid" 2>/dev/null || true' EXIT
+          if ! curl --retry 15 --retry-connrefused --retry-delay 2 --fail --silent "$QP_E2E_URL/api/health" ||
+             ! npm --prefix frontend run test:e2e; then
+            cat "$backend_log" "$frontend_log"
+            exit 1
+          fi

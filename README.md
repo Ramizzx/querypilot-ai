@@ -4,6 +4,8 @@
 
 QueryPilot AI is an open-source analytics workspace for investigating a fictional global retailer. It plans analytical reads, validates SQL before execution, investigates metric changes, and links the report to query results, semantic definitions, and source tables.
 
+[Launch the public demo](https://querypilot-ai-blond.vercel.app) to explore recorded analyses captured from seeded PostgreSQL. Run the local stack for fresh SQL execution, streaming activity, clarification and approval.
+
 ![QueryPilot AI analysis workspace showing the seeded monthly revenue report](screenshots/workspace.png)
 
 [Evaluation dashboard data](evaluations/results.json) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md)
@@ -89,7 +91,7 @@ The checked-in benchmark contains 74 cases across aggregation, joins, time serie
 
 The checked-in run passed **74 of 74 cases**, including **52 result-equivalence checks**, **9 SQL policy rejection checks**, and one controlled recovery from a real PostgreSQL error. The local average was 3.66 seconds and the P95 was 12.88 seconds across query-bearing cases, including reference execution and checkpointing.
 
-[Measured results](evaluations/results.json) · [Evaluation methodology and commands](docs/EVALUATION.md)
+[Measured results](evaluations/results.json) · [Evaluation methodology and commands](docs/EVALUATION.md) · [GitHub Actions workflow](https://github.com/Ramizzx/querypilot-ai/actions)
 
 ## Repository map
 
