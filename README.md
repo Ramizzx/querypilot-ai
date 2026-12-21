@@ -2,7 +2,9 @@
 
 QueryPilot AI runs read-only SQL against a fictional retailer's PostgreSQL database. Each report shows the SQL, parameters, and result rows behind its figures.
 
-Try a fresh query on the public dataset, watch its progress, or pick up a paused run from **Recent analyses** in the same browser. The demo works without an account or model API key. [Open the live demo](https://querypilot-ai-blond.vercel.app/workspace)
+Try a fresh query on the public dataset, watch its progress, or pick up a paused run from **Recent analyses** in the same browser. The demo works without an account or model API key.
+
+[Open the live demo](https://querypilot-ai-blond.vercel.app/workspace) · *Ctrl-click (Windows/Linux) or Command-click (macOS) to open README links in a new tab.*
 
 ## 60-second live walkthrough
 
