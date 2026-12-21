@@ -6,11 +6,11 @@ QueryPilot AI is an open-source analytics workspace for investigating a fictiona
 
 Use the public demo to run fresh analyses against seeded PostgreSQL, watch the workflow, and resume a paused analysis from **Recent analyses** in the same browser. The seeded workflow requires no account or model API key. [Launch the public demo](https://querypilot-ai-blond.vercel.app)
 
-![QueryPilot AI analysis workspace showing the seeded monthly revenue report](screenshots/workspace.png)
+## 60-second live walkthrough
 
-[Evaluation dashboard data](evaluations/results.json) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md)
+![Captioned recording of a fresh seeded analysis, live activity steps, and a paused analysis resumed after reloading](screenshots/live-demo-walkthrough.gif)
 
-![Recorded walkthrough of QueryPilot AI's workspace, query evidence, schema and evaluations](screenshots/demo.gif)
+[Download the MP4](screenshots/live-demo-walkthrough.mp4?raw=1)
 
 ## What it does
 
@@ -19,6 +19,10 @@ Use the public demo to run fresh analyses against seeded PostgreSQL, watch the w
 - Streams observable LangGraph steps. Reports include Plotly charts, measured results, source SQL, bindings, and evidence at the cell level.
 - Provides a SQL playground, a navigable database schema graph, private pinned dashboards, and CSV, SQL, Markdown, PDF, and interactive chart exports.
 - Runs predefined analyses without any provider credentials. Administrators can enable OpenAI, Anthropic, or Google models for the structured live workflow.
+
+![QueryPilot AI analysis workspace showing the seeded monthly revenue report](screenshots/workspace.png)
+
+[Evaluation dashboard data](evaluations/results.json) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md)
 
 ## Start locally
 
