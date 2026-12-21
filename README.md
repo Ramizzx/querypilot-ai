@@ -1,10 +1,8 @@
 # QueryPilot AI
 
-**From business questions to verified answers.**
+QueryPilot AI runs read-only SQL against a fictional retailer's PostgreSQL database. Each report shows the SQL, parameters, and result rows behind its figures.
 
-QueryPilot AI is an open-source analytics workspace for investigating a fictional global retailer. It plans analytical reads, validates SQL before execution, investigates metric changes, and links the report to query results, semantic definitions, and source tables.
-
-Use the public demo to run fresh analyses against seeded PostgreSQL, watch the workflow, and resume a paused analysis from **Recent analyses** in the same browser. The seeded workflow requires no account or model API key. [Launch the public demo](https://querypilot-ai-blond.vercel.app)
+Try a fresh query on the public dataset, watch its progress, or pick up a paused run from **Recent analyses** in the same browser. The demo works without an account or model API key. [Open the live demo](https://querypilot-ai-blond.vercel.app/workspace)
 
 ## 60-second live walkthrough
 
@@ -14,11 +12,10 @@ Use the public demo to run fresh analyses against seeded PostgreSQL, watch the w
 
 ## What it does
 
-- Investigates business questions in Quick Answer, Deep Analysis, and SQL Assistant modes. The workflow can request a clarification, pause for query approval, and attempt up to three repairs.
-- Executes approved reads over 66,000 reproducible orders, 120,742 order lines, and 320,843 web sessions. The semantic catalog defines metrics including net revenue, order value, conversion, retention, CAC, and marketing ROI.
-- Streams observable LangGraph steps. Reports include Plotly charts, measured results, source SQL, bindings, and evidence at the cell level.
-- Provides a SQL playground, a navigable database schema graph, private pinned dashboards, and CSV, SQL, Markdown, PDF, and interactive chart exports.
-- Runs predefined analyses without any provider credentials. Administrators can enable OpenAI, Anthropic, or Google models for the structured live workflow.
+- Runs analyses over 66,000 orders, 120,742 order lines, and 320,843 web sessions. The catalog fixes the definitions for metrics such as net revenue, conversion, and retention.
+- Streams progress as the workflow plans, validates, and runs queries. It can pause for clarification or query approval and resume from a saved checkpoint.
+- Lets you inspect the schema, pin results to a private dashboard, and export data as CSV, SQL, Markdown, PDF, or an interactive chart.
+- Includes a SQL playground in local deployments. OpenAI, Anthropic, and Google providers are optional for model-assisted planning and query repair.
 
 ![QueryPilot AI analysis workspace showing the seeded monthly revenue report](screenshots/workspace.png)
 
@@ -71,7 +68,8 @@ The figures describe the synthetic snapshot. [Reference SQL and case questions](
 ```mermaid
 flowchart LR
     UI["Next.js / TypeScript / Tailwind"] --> API["FastAPI / Pydantic"]
-    API --> Graph["LangGraph workflow"]
+    API --> Queue["Vercel Queues"]
+    Queue --> Graph["LangGraph workflow"]
     Graph --> Catalog["YAML semantic catalog"]
     Graph --> Provider["LangChain structured providers"]
     Graph --> Guard["SQLGlot / SQLAlchemy policy"]
@@ -81,9 +79,7 @@ flowchart LR
     Evidence --> UI
 ```
 
-[LangGraph workflow diagram](docs/AGENT_DESIGN.md) · [Database schema diagram](docs/DATABASE_SCHEMA.md)
-
-The backend uses Python 3.12, FastAPI, SQLAlchemy, psycopg, LangGraph, LangChain, SQLGlot and Plotly. The frontend uses Next.js, TypeScript, Tailwind and CodeMirror. GitHub Actions checks Pytest, static types, Playwright, build output, and seeded integration. Snowflake and LangSmith are optional integrations.
+The hosted worker can finish a queued query after the browser closes. PostgreSQL uses separate roles for analytics reads and for writing session checkpoints. [Workflow](docs/AGENT_DESIGN.md) · [Database schema](docs/DATABASE_SCHEMA.md) · [Deployment](docs/DEPLOYMENT.md)
 
 ## SQL security
 
@@ -91,29 +87,13 @@ A dedicated database role grants read access to approved columns. SQLGlot checks
 
 ## Evaluations
 
-The checked-in benchmark contains 74 cases across aggregation, joins, time series, window functions, cohorts, ambiguity, conversation, error recovery, and SQL/request safety. Reference queries are compared by result equivalence. The default run measures predefined analyses and controlled SQL fixtures against PostgreSQL. Paid providers are measured only with an explicit model selection.
-
-The checked-in run passed **74 of 74 cases**, including **52 result-equivalence checks**, **9 SQL policy rejection checks**, and one controlled recovery from a real PostgreSQL error. The local average was 3.66 seconds and the P95 was 12.88 seconds across query-bearing cases, including reference execution and checkpointing.
+The recorded benchmark passed **74 of 74 cases** against the seeded database and controlled fixtures. That includes **52 comparisons with reference SQL results**, **9 SQL policy rejection checks**, and recovery from a PostgreSQL error. Query-bearing cases averaged 3.66 seconds locally, with a P95 of 12.88 seconds including reference queries and checkpointing.
 
 [Measured results](evaluations/results.json) · [Evaluation methodology and commands](docs/EVALUATION.md) · [GitHub Actions workflow](https://github.com/Ramizzx/querypilot-ai/actions)
 
-## Repository map
+## Limits
 
-| Location | Purpose |
-| --- | --- |
-| `backend/app` | FastAPI, LangGraph, models, adapters, policy, evidence, exports |
-| `backend/tests` | Policy, graph, service and PostgreSQL checks |
-| `frontend` | Analysis workspace, SQL editor, schema explorer, dashboards, evaluations and Playwright |
-| `datasets` | SQL migration and deterministic generator |
-| `evaluations` | Benchmark questions, reference SQL, expected rows, measured runs |
-| `scripts` / `screenshots` | Demo capture helpers and actual product views |
-| `docs` | Architecture, operating guides, walkthrough and progress |
-
-## Limits and roadmap
-
-The seed covers one retailer. The demo follows supported recipes, and its attribution is observational. Verification is strongest for the defined metrics and the reconciled demo comparisons. Browser sessions expire after 24 hours by default.
-
-Next development priorities include authenticated long-lived workspaces and a broader paid-model benchmark over reviewed business metrics.
+The demo covers one fictional retailer and a fixed set of analysis recipes. Revenue breakdowns describe contributions observed in the seeded data. Browser runs expire after 24 hours by default.
 
 ## Contributing and license
 
