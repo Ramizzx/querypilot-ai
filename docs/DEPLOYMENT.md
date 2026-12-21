@@ -1,23 +1,24 @@
 # Deployment
 
-The public replay serves recorded PostgreSQL analyses without an API key or a database login. A separate long-running FastAPI deployment enables fresh queries, server-sent events, and private persistent checkpoints.
-
-The [public production demo](https://querypilot-ai-blond.vercel.app) runs the replay profile on Vercel. The API and PostgreSQL checkpoint lifecycle were verified locally. Hosting the streaming profile requires a separate long-running service and dedicated PostgreSQL.
+The public demo uses a Next.js project, a separate FastAPI project, and a dedicated Neon PostgreSQL database. FastAPI streams progress over SSE. Vercel Queues runs analyses independently of the browser connection, and PostgreSQL stores checkpoints and session history. The seeded workflow uses no provider credentials. [Public production demo](https://querypilot-ai-blond.vercel.app)
 
 ## Vercel frontend
 
 1. Import the GitHub repository and set **Root Directory** to `frontend` and **Framework** to Next.js. Use Node.js 24 and `npm ci`.
-2. Set `NEXT_PUBLIC_REPLAY_ONLY=true` to deploy the recorded demo. Set `NEXT_PUBLIC_GITHUB_URL` to the published repository.
-3. For a connected deployment, set `NEXT_PUBLIC_REPLAY_ONLY=false` and `NEXT_PUBLIC_API_ORIGIN` to the HTTPS backend origin. Set the matching `QP_BROWSER_ORIGINS` on the backend. The browser then connects directly to the SSE endpoint.
-4. Check the landing page, workspace, replay question selection, schema graph, and evaluation snapshot on the production domain.
+2. Set `NEXT_PUBLIC_REPLAY_ONLY=false` and `NEXT_PUBLIC_API_ORIGIN` to the production HTTPS backend origin. Set the matching `QP_BROWSER_ORIGINS` on the backend. The browser connects directly to the SSE endpoint.
+3. Set `NEXT_PUBLIC_GITHUB_URL` to the published repository. For a standalone recorded gallery, set `NEXT_PUBLIC_REPLAY_ONLY=true`.
 
 A self-hosted Next.js process can also proxy `/api` by setting `QP_BACKEND_ORIGIN` at build time. The Vercel build only needs the frontend directory and its public assets.
 
-## Containerized FastAPI backend
+## Vercel FastAPI backend
 
 Use a dedicated PostgreSQL instance supporting owner-managed roles and TLS. Run the bootstrap once from a trusted job or workstation with the database owner credentials and the two new role passwords. Use only reader and state credentials in the application service. Choose URL-safe generated passwords or percent-encode URL credentials.
 
-Build the container from the repository root using `docker build -f backend/Dockerfile -t querypilot-backend .`. Start the image with the environment below. The default container listens on port 8000. Use the host's port setting if required, and keep one worker per deployment.
+Create a separate Vercel project with the **FastAPI** framework at the repository root. `pyproject.toml` identifies the API entrypoint and private queue subscriber. `vercel.json` sets the region and API function duration. Use the direct PostgreSQL endpoint in the same region for both runtime roles. Store their DSNs as sensitive production variables and keep the owner DSN with the bootstrap job.
+
+Set `QP_QUEUE_ENABLED=true`, `QP_PUBLIC_DEMO=true`, `QP_LIVE_ENABLED=false`, and `QP_ENABLE_SQL=false`. The Vercel Queue SDK uses the deployment's OIDC identity. The subscriber claims each dispatch in PostgreSQL, and a duplicate delivery checks the saved result or checkpoint before doing work. Session access expires after `QP_RETENTION_HOURS`; queued workers prune expired records during processing.
+
+## API settings
 
 | Environment variable | Hosted API value |
 | --- | --- |
@@ -25,6 +26,7 @@ Build the container from the repository root using `docker build -f backend/Dock
 | `QP_DATABASE_URL` | `postgresql+psycopg://` DSN for the restricted analytics role, with TLS |
 | `QP_STATE_URL` | `postgresql+psycopg://` DSN for the private checkpoint role, with TLS |
 | `QP_BROWSER_ORIGINS` | JSON list of exact HTTPS frontend origins |
+| `QP_QUEUE_ENABLED` | `true` for Vercel Queues with PostgreSQL state |
 | `QP_PUBLIC_DEMO` | `true` disables the arbitrary SQL playground |
 | `QP_ENABLE_SQL` | Enable only on a private deployment |
 | `QP_LIVE_ENABLED` | `false` for a seed-only service |
@@ -37,14 +39,18 @@ Build the container from the repository root using `docker build -f backend/Dock
 | `QP_RETENTION_HOURS` | Default `24` |
 | `QP_LANGSMITH_ENABLED` / `LANGSMITH_API_KEY` | Optional stage-only telemetry |
 
-A long-running hosted container is needed for background workflow execution after `POST /api/analysis`. Set the reverse proxy to stream `text/event-stream`, disable buffering on that route, and allow an idle timeout longer than the server heartbeat. The request timeout should cover the analysis budget and reconnect window. Keep provider credentials and the privileged bootstrap DSN in the deployment platform's secrets manager.
+## Containerized FastAPI backend
+
+Build from the repository root with `docker build -f backend/Dockerfile -t querypilot-backend .`. The container listens on port 8000 by default. Run one worker with `QP_QUEUE_ENABLED=false`, use the same restricted database roles, and configure the proxy to stream `text/event-stream` without buffering. Set the request timeout to cover the analysis budget and reconnect window.
 
 ## Verification
 
 - Check `/api/health` and inspect `/docs`. The health response checks the approved analytics role can read the seeded orders table.
-- Start a seeded question. Verify event delivery before completion, download its evidence, and resume a clarification after a service restart.
+- Start a seeded question. Verify event delivery before completion, download its evidence, and reopen a clarification from **Recent analyses** after reloading the browser.
 - Verify cancel completes promptly and that a request carrying another browser session token receives `404`.
 - Validate the public endpoint disables direct SQL and live model access unless explicitly configured.
 - Run the load and timeout checks on the actual host before enabling any paid provider.
 
-Platform references. [Next.js deployment and streaming](https://nextjs.org/docs/app/guides/deploying-to-platforms) · [Vercel for GitHub](https://vercel.com/docs/git/vercel-for-github) · [Render FastAPI service](https://render.com/docs/deploy-fastapi)
+Run the production browser checks with `QP_E2E_URL` set to the public frontend and `QP_E2E_PUBLIC=true`, then run `npm run test:e2e` in `frontend`.
+
+[Vercel FastAPI runtime](https://vercel.com/docs/frameworks/backend/fastapi) · [Python on Vercel Queues](https://vercel.com/kb/guide/python-and-vercel-queues) · [Next.js deployment and streaming](https://nextjs.org/docs/app/guides/deploying-to-platforms)

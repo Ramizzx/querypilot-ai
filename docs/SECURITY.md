@@ -1,6 +1,6 @@
 # Security
 
-QueryPilot processes user questions, SQL drafts, and database records as untrusted data. The default demo uses fictional data. Public replay exposure is limited to recorded reports and approved schema metadata.
+QueryPilot processes user questions, SQL drafts, and database records as untrusted data. The public demo runs approved recipes over fictional data and disables the direct SQL playground and provider-backed models.
 
 ## Query controls
 
@@ -20,7 +20,7 @@ QueryPilot processes user questions, SQL drafts, and database records as untrust
 
 ## Deployment assumptions
 
-Run this stack against a dedicated database. The bootstrap adjusts public privileges as part of installing the seed. Keep the PostgreSQL port private and set trusted proxy IPs explicitly when using forwarded client addresses. One worker keeps cancellation and request limits consistent. A public reverse proxy should enforce its own request and connection limits when the hosted backend is enabled.
+Run this stack against a dedicated database. The bootstrap adjusts public privileges as part of installing the seed. Production uses TLS and separate analytics and state roles. The Vercel deployment coordinates cancellation, run limits, and rate limits in PostgreSQL and uses Vercel's forwarded client address. A container deployment uses one worker and can set additional request and connection limits at its reverse proxy.
 
 The Snowflake adapter needs a dedicated warehouse, a least-privilege role on approved views and tables, statement timeouts, and an account resource monitor. It exposes estimated plan operations, while PostgreSQL also enforces numerical plan cost. Its cloud behavior needs verification against the chosen warehouse.
 

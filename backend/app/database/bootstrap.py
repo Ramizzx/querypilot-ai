@@ -15,10 +15,17 @@ STATE = "qp_state"
 
 
 def provision_role(connection: psycopg.Connection, role: str, password: str) -> None:
-    if not connection.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone():
+    existing = connection.execute(
+        """SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
+                  OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid)
+           FROM pg_roles AS r WHERE rolname = %s""", (role,),
+    ).fetchone()
+    if existing is None:
         connection.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(role)))
+    elif existing[0]:
+        raise ValueError(f"{role} must be a dedicated role without elevated privileges or memberships.")
     connection.execute(
-        sql.SQL("ALTER ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}")
+        sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {}")
         .format(sql.Identifier(role), sql.Literal(password))
     )
 
@@ -61,8 +68,9 @@ def bootstrap(admin_url: str, reader_password: str, state_password: str) -> dict
         connection.execute("ALTER ROLE qp_reader SET statement_timeout = '5s'")
         connection.execute("ALTER ROLE qp_reader SET idle_in_transaction_session_timeout = '8s'")
         connection.execute("ALTER ROLE qp_reader SET search_path TO pg_catalog, analytics, pg_temp")
-        connection.execute("CREATE SCHEMA IF NOT EXISTS qp_state AUTHORIZATION qp_state")
+        connection.execute("CREATE SCHEMA IF NOT EXISTS qp_state")
         connection.execute("REVOKE ALL ON SCHEMA qp_state FROM PUBLIC, qp_reader")
+        connection.execute("GRANT USAGE, CREATE ON SCHEMA qp_state TO qp_state")
         connection.execute("ALTER ROLE qp_state SET search_path TO qp_state, pg_catalog")
         connection.execute("ALTER ROLE qp_state SET statement_timeout = '10s'")
 

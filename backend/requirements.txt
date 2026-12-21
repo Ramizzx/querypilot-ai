@@ -28,6 +28,9 @@ anyio==4.16.0 \
     #   langsmith
     #   openai
     #   starlette
+    #   vercel-internal-core
+    #   vercel-oidc
+    #   vercel-queue
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
     --hash=sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e
@@ -190,6 +193,14 @@ h11==0.16.0 \
     #   httpcore
     #   httpcore2
     #   uvicorn
+h2==4.4.1 \
+    --hash=sha256:0e25f1462b23c9cb82d9eb02e28bc706dac2a68cb457c6a0d74d63c8a2a5d0e6 \
+    --hash=sha256:4e866ffb1a869ae14dd9b5e6beb5c24a13da0495ad72b65925ded182521c1516
+    # via httpx2
+hpack==4.2.0 \
+    --hash=sha256:0895cfa3b5531fc65fe439c05eb65144f123bf7a394fcaa56aa423548d8e45c0 \
+    --hash=sha256:858ac0b02280fa582b5080d68db0899c62a80375e0e5413a74970c5e518b6986
+    # via h2
 httpcore==1.0.9 \
     --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55 \
     --hash=sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8
@@ -212,10 +223,17 @@ httpx2==2.18.1 \
     #   google-genai
     #   langsmith
     #   openai
+    #   vercel-internal-core
+    #   vercel-oidc
+    #   vercel-queue
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \
     --hash=sha256:70a0e3eabfef7cce5ad9c629f7d01ca05e418f586646f4ddf14782e4c1454c60 \
     --hash=sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32
     # via httpx2
+hyperframe==6.2.0 \
+    --hash=sha256:80a5e52b7efc9c70297820a50cf413effc0c64be2a3c8debbb8a9d9a7c24e84f \
+    --hash=sha256:85989d88c5a03aefbd2188baabf662dd7940f8039d4d8196ebd69b36958f9046
+    # via h2
 idna==3.22 \
     --hash=sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed \
     --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
@@ -451,6 +469,7 @@ pydantic==2.14.4 \
     #   openai
     #   pydantic-settings
     #   querypilot-ai
+    #   vercel-queue
 pydantic-core==2.50.5 \
     --hash=sha256:004c784d4642bd1112a9fa9a022543aa17793fd32004f7e903ee97df2086bad4 \
     --hash=sha256:07a62d44515d674d750cfd86b7ce1dd93111be870f378d7c27b37aeb78d0cb4a \
@@ -481,6 +500,10 @@ python-dotenv==1.2.4 \
     --hash=sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc \
     --hash=sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0
     # via pydantic-settings
+python-multipart==0.0.37 \
+    --hash=sha256:d5b93904aa435d764f9fe8136daf870671aeaba51655be8c1112131bfe8369cd \
+    --hash=sha256:fb853e2f2e160cd6139a296c638bb656ab78c5fd37ae07b73e50801b7d936808
+    # via vercel-queue
 pyyaml==6.0.5 \
     --hash=sha256:01bc28a0460b74fb5125d953cb8fcbccb5ecf56e8d8774d9f0f9e9e366181fb5 \
     --hash=sha256:0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4 \
@@ -652,6 +675,24 @@ uuid-utils==1.3.0 \
 uvicorn==0.58.0 \
     --hash=sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e \
     --hash=sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f
+    # via querypilot-ai
+vercel-headers==0.8.0 \
+    --hash=sha256:6cf3aa1cb34772c3c708db80dba86127dfffb683158459ea1ec193c3edd2d9c1 \
+    --hash=sha256:b565d966a4aff1a85410eed5f47e1edfa4c83a6d6b1870477d43bd78d16f16d5
+    # via
+    #   vercel-oidc
+    #   vercel-queue
+vercel-internal-core==0.3.4 \
+    --hash=sha256:0721763ca0181c112536ae3bef2363115d06bf29fea6bc2e69b1932980399676 \
+    --hash=sha256:338619e6d515d8c41acf6e6b107f0ee72067ec0aa905f97e6a4ad588e8678e61
+    # via vercel-queue
+vercel-oidc==0.13.0 \
+    --hash=sha256:5855274b794408ba2f8bb6a4bf54525c1525561b97257270c81cee8c25bb9923 \
+    --hash=sha256:b9ac4a748012cfc6c72b317dd683037840ceb76f752c6b5958d270d3a0d45259
+    # via vercel-queue
+vercel-queue==0.11.5 \
+    --hash=sha256:540307ace4c76551f9a86e84da49ba4cab7fc5fdfe0ac7cd567a2707eba8812a \
+    --hash=sha256:a6fc99cd5617d32f91720e310727d3a42ac58875b323eae8316cad2e3d62cc97
     # via querypilot-ai
 websockets==17.4 \
     --hash=sha256:09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb \

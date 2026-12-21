@@ -31,12 +31,15 @@ test("workspace streams investigations and links charts, SQL and evidence", asyn
   await expect(page.getByText("Applied bindings")).toBeVisible();
 });
 
-test("clarifies, follows context, pins a result, and exports PDF", async ({ page }) => {
+test("resumes after reload, follows context, pins a result, and exports PDF", async ({ page }) => {
   test.skip(process.env.QP_E2E_REPLAY === "true", "Recorded deployment has no checkpoint service.");
   await page.goto("/workspace");
   const question = page.getByRole("textbox", { name: "Business question" });
   await question.fill("Show revenue.");
   await page.getByRole("button", { name: "Run analysis" }).click();
+  await expect(page.getByText("A detail is needed", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("link", { name: "Show revenue", exact: true }).click();
   await expect(page.getByText("A detail is needed", { exact: true })).toBeVisible();
   await question.fill("By month for the past 12 months.");
   await page.getByRole("button", { name: "Run analysis" }).click();
@@ -61,7 +64,8 @@ test("clarifies, follows context, pins a result, and exports PDF", async ({ page
 });
 
 test("playground validates and executes reads and rejects mutations", async ({ page }) => {
-  test.skip(process.env.QP_E2E_REPLAY === "true", "Recorded deployment disables SQL execution.");
+  test.skip(process.env.QP_E2E_REPLAY === "true" || process.env.QP_E2E_PUBLIC === "true",
+    "Public deployments restrict direct SQL.");
   await page.goto("/sql");
   await expect(page.locator(".cm-content")).toBeVisible();
   await page.getByRole("button", { name: "Explain SQL" }).click();

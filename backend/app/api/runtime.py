@@ -3,7 +3,7 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from datetime import UTC, datetime
-from time import monotonic
+from time import monotonic, time
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -13,10 +13,12 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 from langsmith import tracing_context
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.providers import Model, ModelFailure, ProviderModel
 from app.api.models import AnalysisInput, AnalysisView, Event, ResumeInput
-from app.api.store import Store
+from app.api.queue import AnalysisJob, publish
+from app.api.store import Store, expire_job
 from app.config import Settings
 from app.database.adapter import Adapter, create_adapter
 from app.graph.workflow import Workflow
@@ -61,11 +63,12 @@ class Runtime:
         record = await self.store.get(run, owner, "run")
         if record is None:
             raise HTTPException(404, "Analysis not found.")
-        return record
+        return expire_job(record)
 
     async def start(self, owner: str, request: AnalysisInput) -> AnalysisView:
         async with self.lock:
-            self._capacity(owner)
+            if not self.settings.queue_enabled:
+                self._capacity(owner)
             previous = None
             if request.previous_id:
                 ancestor = await self.record(request.previous_id, owner)
@@ -77,24 +80,58 @@ class Runtime:
                                 mode=request.mode, created_at=datetime.now(UTC).isoformat(), status="running")
             record = view.model_dump(mode="json")
             record["model"] = request.model
-            await self.store.create(run, owner, "run", record, status="running")
-            self._start_task(run, owner, record, {"request": request.model_dump(mode="json"), "previous": previous})
+            payload = {"request": request.model_dump(mode="json"), "previous": previous}
+            if self.settings.queue_enabled:
+                await self._enqueue(run, owner, record, {"input": payload})
+            else:
+                await self.store.create(run, owner, "run", record, status="running")
+                self._start_task(run, owner, record, payload)
         return view
 
     async def resume(self, run: str, owner: str, answer: ResumeInput) -> AnalysisView:
         async with self.lock:
-            self._capacity(owner)
-            record = await self.record(run, owner)
-            if record["status"] == "clarification" and answer.clarification is not None:
+            if not self.settings.queue_enabled:
+                self._capacity(owner)
+            previous = await self.record(run, owner)
+            if previous["status"] == "clarification" and answer.clarification is not None:
                 value: str | bool = answer.clarification
-            elif record["status"] == "approval" and answer.approve is not None:
+            elif previous["status"] == "approval" and answer.approve is not None:
                 value = answer.approve
             else:
                 raise HTTPException(409, "This analysis is not waiting for that response.")
-            record["status"], record["pending"] = "running", None
-            await self.store.write(run, owner, "run", record, "running")
-            self._start_task(run, owner, record, Command(resume=value))
+            record = {**previous, "status": "running", "pending": None}
+            if self.settings.queue_enabled:
+                await self._enqueue(run, owner, record, {"resume": value}, previous)
+            else:
+                await self.store.write(run, owner, "run", record, "running")
+                self._start_task(run, owner, record, Command(resume=value))
         return AnalysisView.model_validate(record)
+
+    async def _enqueue(
+        self, run: str, owner: str, record: dict, payload: dict, previous: dict | None = None,
+    ) -> None:
+        job = AnalysisJob(run=run, id=uuid4().hex)
+        retention = self.settings.analysis_timeout + 75
+        queued = {**record, "job": payload, "job_id": job.id, "job_expires": time() + retention}
+        await self.store.schedule(run, owner, queued, self.settings.max_active_runs, previous)
+        try:
+            async with asyncio.timeout(12):
+                await publish(job, retention)
+        except Exception as error:
+            LOGGER.error("Could not enqueue analysis %s (%s).", run, type(error).__name__)
+            fallback = previous or {**record, "status": "failed", "error": "Analysis delivery failed. Try again."}
+            await self.store.replace_run(run, owner, queued, fallback)
+            raise HTTPException(503, "The analysis could not be queued. Try again.") from None
+
+    async def process(self, job: AnalysisJob) -> None:
+        async with self.store.claim(job.run, job.id) as delivery:
+            if delivery is None:
+                return
+            owner, record = delivery
+            payload = record["job"]
+            event = Command(resume=payload["resume"]) if "resume" in payload else payload["input"]
+            await self._drive(job.run, owner, record, event, job_id=job.id)
+        await self.prune()
 
     def _start_task(self, run: str, owner: str, record: dict, event: dict | Command) -> None:
         task = asyncio.create_task(self._drive(run, owner, record, event))
@@ -106,21 +143,41 @@ class Runtime:
         if not task.cancelled() and task.exception() is not None:
             LOGGER.error("Could not persist the outcome of analysis %s.", run)
 
-    async def _drive(self, run: str, owner: str, record: dict, event: dict | Command) -> None:
+    async def _persist(self, run: str, owner: str, record: dict, job_id: str | None) -> bool:
+        if job_id is not None:
+            return await self.store.replace_run(run, owner, {"status": "running", "job_id": job_id}, record)
+        await self.store.write(run, owner, "run", record, record["status"])
+        return True
+
+    async def _drive(
+        self, run: str, owner: str, record: dict, event: dict | Command | None, *, job_id: str | None = None,
+    ) -> None:
         started = monotonic()
         accumulated = record["duration_ms"] or 0
         config: RunnableConfig = {"configurable": {"thread_id": f"{owner}:{run}"}, "recursion_limit": 85}
         try:
             async with asyncio.timeout(self.settings.analysis_timeout):
                 with tracing_context(enabled=False):
-                    async for item in self.graph.astream(event, config, stream_mode="custom"):
-                        if len(record["events"]) < ACTIVE_LIMIT:
-                            record["events"].append(Event.model_validate(item).model_dump(mode="json"))
-                            await self.store.write(run, owner, "run", record, "running")
-                    snapshot = await self.graph.aget_state(config)
+                    snapshot = await self.graph.aget_state(config) if job_id is not None else None
+                    if snapshot and snapshot.created_at:
+                        if (isinstance(event, Command) and snapshot.interrupts
+                                and snapshot.interrupts[0].id == record.get("interrupt_id")):
+                            snapshot = None
+                        elif snapshot.next and not snapshot.interrupts:
+                            # A previous delivery checkpointed the graph before losing its worker.
+                            snapshot, event = None, None
+                    else:
+                        snapshot = None
+                    if snapshot is None:
+                        async for item in self.graph.astream(event, config, stream_mode="custom"):
+                            if len(record["events"]) < ACTIVE_LIMIT:
+                                record["events"].append(Event.model_validate(item).model_dump(mode="json"))
+                                if not await self._persist(run, owner, record, job_id):
+                                    return
+                        snapshot = await self.graph.aget_state(config)
             if snapshot.interrupts:
                 pending = snapshot.interrupts[0].value
-                record.update(status=pending["kind"], pending=pending)
+                record.update(status=pending["kind"], pending=pending, interrupt_id=snapshot.interrupts[0].id)
             elif snapshot.values.get("error"):
                 record.update(status="failed", error=snapshot.values["error"])
             elif snapshot.values.get("answer"):
@@ -132,12 +189,18 @@ class Runtime:
         except ModelFailure as error:
             record.update(status="failed", error=str(error))
         except asyncio.CancelledError:
+            if job_id is not None:
+                raise
             record.update(status="cancelled", error="Analysis cancelled.")
         except Exception as error:
+            if job_id is not None and isinstance(error, SQLAlchemyError):
+                raise
             LOGGER.error("Analysis %s stopped in %s.", run, type(error).__name__)
             record.update(status="failed", error="The analysis could not be completed.")
         record["duration_ms"] = round(accumulated + (monotonic() - started) * 1000, 1)
-        await self.store.write(run, owner, "run", record, record["status"])
+        record.pop("job", None)
+        record.pop("job_expires", None)
+        await self._persist(run, owner, record, job_id)
 
     async def cancel(self, run: str, owner: str) -> AnalysisView:
         async with self.lock:
@@ -149,20 +212,30 @@ class Runtime:
                     await matching[1]
                 record = await self.record(run, owner)
             if record["status"] in {"running", "clarification", "approval"}:
-                record.update(status="cancelled", pending=None, error="Analysis cancelled.")
-                await self.store.write(run, owner, "run", record, "cancelled")
+                cancelled = {**record, "status": "cancelled", "pending": None, "error": "Analysis cancelled."}
+                cancelled.pop("job", None)
+                cancelled.pop("job_expires", None)
+                if self.settings.queue_enabled:
+                    record = cancelled if await self.store.replace_run(run, owner, record, cancelled) \
+                        else await self.record(run, owner)
+                else:
+                    await self.store.write(run, owner, "run", cancelled, "cancelled")
+                    record = cancelled
             return AnalysisView.model_validate(record)
+
+    async def prune(self) -> None:
+        try:
+            removed = []
+            for run, owner in await self.store.expired_threads():
+                await self.checkpointer.adelete_thread(f"{owner}:{run}")
+                removed.append(run)
+            await self.store.delete_expired(removed)
+        except Exception:
+            LOGGER.info("Session expiry will be retried.")
 
     async def reap(self) -> None:
         while True:
-            try:
-                removed = []
-                for run, owner in await self.store.expired_threads():
-                    await self.checkpointer.adelete_thread(f"{owner}:{run}")
-                    removed.append(run)
-                await self.store.delete_expired(removed)
-            except Exception:
-                LOGGER.info("Session expiry will be retried.")
+            await self.prune()
             await asyncio.sleep(900)
 
     async def close(self) -> None:
@@ -187,18 +260,20 @@ async def runtime_context(
     async with AsyncExitStack() as stack:
         stack.push_async_callback(store.close)
         stack.push_async_callback(database.close)
-        await store.setup()
-        await store.interrupted_by_restart()
         saver: AsyncPostgresSaver | AsyncSqliteSaver
-        if store.url.drivername == "postgresql+psycopg":
-            url = store.url.set(drivername="postgresql").render_as_string(hide_password=False)
-            saver = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(url))
-        else:
-            path = store.url.database or ":memory:"
-            graph_file = path + ".graph.db" if path != ":memory:" else path
-            saver = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(graph_file))
-        await saver.setup()
+        async with store.setup_lock():
+            await store.setup()
+            if store.url.drivername == "postgresql+psycopg":
+                url = store.url.set(drivername="postgresql").render_as_string(hide_password=False)
+                saver = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(url))
+            else:
+                path = store.url.database or ":memory:"
+                graph_file = path + ".graph.db" if path != ":memory:" else path
+                saver = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(graph_file))
+            await saver.setup()
         runtime = Runtime(settings, store, database, saver, model_factory)
-        runtime.reaper = asyncio.create_task(runtime.reap())
+        if not settings.queue_enabled:
+            await store.interrupted_by_restart()
+            runtime.reaper = asyncio.create_task(runtime.reap())
         stack.push_async_callback(runtime.close)
         yield runtime

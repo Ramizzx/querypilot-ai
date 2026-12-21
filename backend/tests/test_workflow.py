@@ -1,8 +1,12 @@
+from os import getenv
+from secrets import token_urlsafe
 from time import monotonic
 
 import pytest
 from app.agents.models import AnalysisPlan, Draft, Intent, Task
 from app.api.models import Usage
+from app.api.queue import AnalysisJob
+from app.api.runtime import runtime_context
 from app.config import ModelConfig, Settings
 from app.database.adapter import Plan, QueryFailure, Result
 from app.main import create_app
@@ -132,6 +136,46 @@ async def test_clarification_and_approval_resume(make_api):
         result = await wait_result(client, key)
         assert adapter.count == 1
         assert result["status"] == "approval"
+
+
+@pytest.mark.integration
+async def test_queued_clarification_survives_new_instances(database_url, monkeypatch):
+    state_url = getenv("QP_STATE_URL")
+    if not state_url:
+        pytest.skip("QP_STATE_URL must point to the PostgreSQL state role.")
+    settings = Settings(database_url=database_url, state_url=state_url, environment="test",
+                        queue_enabled=True, public_demo=True)
+    published = []
+
+    async def publish(job: AnalysisJob, retention: int) -> None:
+        published.append(job)
+
+    monkeypatch.setattr("app.api.runtime.publish", publish)
+    owner = {"X-QueryPilot-Session": token_urlsafe(32)}
+    app = create_app(settings)
+    async with app.router.lifespan_context(app), AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        started = await client.post("/api/analysis", json={"question": "Show revenue"}, headers=owner)
+        assert started.status_code == 202
+        run = started.json()["id"]
+        assert (await client.post("/api/analysis", json={"question": "Show revenue"}, headers=owner)).status_code == 409
+    assert len(published) == 1
+    async with runtime_context(settings) as worker:
+        await worker.process(published[0])
+
+    app = create_app(settings)
+    async with app.router.lifespan_context(app), AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get(f"/api/analysis/{run}", headers=OTHER)).status_code == 404
+        assert (await client.get("/api/analysis", headers=owner)).json()[0]["status"] == "clarification"
+        answer = {"clarification": "Net revenue by month for the last 12 months"}
+        assert (await client.post(f"/api/analysis/{run}/resume", json=answer, headers=owner)).status_code == 202
+        assert len(published) == 2
+        async with runtime_context(settings) as worker:
+            await worker.process(published[0])
+            await worker.process(published[1])
+            await worker.process(published[1])
+        completed = await wait_result(client, run, owner)
+        assert completed["status"] == "completed", completed
+        assert completed["report"]["evidence"][0]["result"]["row_count"] == 12
 
 
 async def test_repair_reports_verified_sql_and_usage(make_api):

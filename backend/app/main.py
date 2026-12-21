@@ -2,10 +2,12 @@ import asyncio
 import hashlib
 import hmac
 import json
+import os
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -34,6 +36,7 @@ from app.api.models import (
     Validation,
 )
 from app.api.runtime import Runtime, runtime_context
+from app.api.store import expire_job
 from app.config import Settings, get_settings
 from app.database.adapter import Adapter, Plan, QueryFailure
 from app.guardrails.sql import NamedPostgresGenerator, PolicyError, ValidatedQuery
@@ -127,12 +130,23 @@ def create_app(
         fields = [".".join(str(part) for part in issue["loc"]) for issue in error.errors()[:5]]
         return JSONResponse({"detail": "Invalid request fields: " + ", ".join(fields)}, status_code=422)
 
-    def meter(request: Request, owner: str) -> None:
+    async def meter(request: Request, runtime: Runtime, owner: str) -> None:
         peer = request.client.host if request.client else "unknown"
-        if not limiter.allow("peer:" + peer, settings.rate_per_minute * 4):
-            raise HTTPException(429, "Request rate exceeded. Try again shortly.", headers={"Retry-After": "60"})
-        if not limiter.allow("session:" + owner, settings.rate_per_minute):
-            raise HTTPException(429, "Session rate exceeded. Try again shortly.", headers={"Retry-After": "60"})
+        if settings.queue_enabled and os.getenv("VERCEL") == "1":
+            try:
+                peer = str(ip_address(request.headers.get("x-vercel-forwarded-for", "")))
+            except ValueError:
+                pass
+        for prefix, identity, maximum in (
+            ("peer:", peer, settings.rate_per_minute * 4), ("session:", owner, settings.rate_per_minute),
+        ):
+            if settings.queue_enabled:
+                key = prefix + hashlib.sha256(identity.encode()).hexdigest()
+                allowed = await runtime.store.allow_request(key, maximum)
+            else:
+                allowed = limiter.allow(prefix + identity, maximum)
+            if not allowed:
+                raise HTTPException(429, "Request rate exceeded. Try again shortly.", headers={"Retry-After": "60"})
 
     @application.get("/api/health", response_model=Health)
     async def health(runtime: Active, response: Response) -> Health:
@@ -174,7 +188,7 @@ def create_app(
         body: AnalysisInput, request: Request, runtime: Active, owner: Owner,
         live_token: Annotated[str | None, Header(alias="X-QueryPilot-Live")] = None,
     ) -> AnalysisView:
-        meter(request, owner)
+        await meter(request, runtime, owner)
         if body.source == "live":
             _live_guard(runtime, live_token, body.model or "")
         if body.source == "demo" and settings.dialect != "postgres":
@@ -183,7 +197,7 @@ def create_app(
 
     @application.get("/api/analysis", response_model=list[AnalysisView])
     async def history(runtime: Active, owner: Owner) -> list[AnalysisView]:
-        return [AnalysisView.model_validate({**record, "events": [], "report": None})
+        return [AnalysisView.model_validate({**expire_job(record), "events": [], "report": None})
                 for record in await runtime.store.recent(owner, "run")]
 
     @application.get("/api/analysis/{run}", response_model=AnalysisView)
@@ -195,7 +209,7 @@ def create_app(
         run: Identifier, body: ResumeInput, request: Request, runtime: Active, owner: Owner,
         live_token: Annotated[str | None, Header(alias="X-QueryPilot-Live")] = None,
     ) -> AnalysisView:
-        meter(request, owner)
+        await meter(request, runtime, owner)
         record = await runtime.record(run, owner)
         if record["source"] == "live":
             _live_guard(runtime, live_token, record.get("model", ""))
@@ -203,7 +217,7 @@ def create_app(
 
     @application.delete("/api/analysis/{run}", response_model=AnalysisView)
     async def cancel(run: Identifier, request: Request, runtime: Active, owner: Owner) -> AnalysisView:
-        meter(request, owner)
+        await meter(request, runtime, owner)
         return await runtime.cancel(run, owner)
 
     @application.get("/api/analysis/{run}/events",
@@ -245,7 +259,7 @@ def create_app(
     @application.post("/api/sql/validate", response_model=Validation)
     async def validate_sql(body: SqlInput, request: Request, runtime: Active, owner: Owner) -> Validation:
         allow_sql()
-        meter(request, owner)
+        await meter(request, runtime, owner)
         try:
             query, plan, requires = await runtime.queries.validate(body.sql, body.params)
         except (PolicyError, QueryFailure) as error:
@@ -260,7 +274,7 @@ def create_app(
     @application.post("/api/sql/execute", response_model=SqlOutput)
     async def execute_sql(body: SqlExecution, request: Request, runtime: Active, owner: Owner) -> SqlOutput:
         allow_sql()
-        meter(request, owner)
+        await meter(request, runtime, owner)
         approved = False
         if body.approval_id:
             record = await runtime.store.take(body.approval_id, owner, "approval")
@@ -286,7 +300,7 @@ def create_app(
 
     @application.post("/api/dashboard", response_model=Pin, status_code=201)
     async def pin(body: PinInput, request: Request, runtime: Active, owner: Owner) -> Pin:
-        meter(request, owner)
+        await meter(request, runtime, owner)
         record = await runtime.record(body.analysis_id, owner)
         view = AnalysisView.model_validate(record)
         if not view.report:
@@ -313,7 +327,7 @@ def create_app(
 
     @application.delete("/api/dashboard/{pin_id}", status_code=204)
     async def unpin(pin_id: Identifier, request: Request, runtime: Active, owner: Owner) -> Response:
-        meter(request, owner)
+        await meter(request, runtime, owner)
         if not await runtime.store.take(pin_id, owner, "pin"):
             raise HTTPException(404, "Pin not found.")
         return Response(status_code=204)
@@ -323,7 +337,7 @@ def create_app(
         run: Identifier, format: Literal["csv", "sql", "markdown", "pdf", "html"],
         request: Request, runtime: Active, owner: Owner, query: Annotated[Identifier | None, Query()] = None,
     ) -> Response:
-        meter(request, owner)
+        await meter(request, runtime, owner)
         view = AnalysisView.model_validate(await runtime.record(run, owner))
         if not view.report:
             raise HTTPException(404, "No report is available.")

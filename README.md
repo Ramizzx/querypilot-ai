@@ -4,7 +4,7 @@
 
 QueryPilot AI is an open-source analytics workspace for investigating a fictional global retailer. It plans analytical reads, validates SQL before execution, investigates metric changes, and links the report to query results, semantic definitions, and source tables.
 
-[Launch the public demo](https://querypilot-ai-blond.vercel.app) to explore recorded analyses captured from seeded PostgreSQL. Run the local stack for fresh SQL execution, streaming activity, clarification and approval.
+Use the public demo to run fresh analyses against seeded PostgreSQL, watch the workflow, and resume a paused analysis from **Recent analyses** in the same browser. The seeded workflow requires no account or model API key. [Launch the public demo](https://querypilot-ai-blond.vercel.app)
 
 ![QueryPilot AI analysis workspace showing the seeded monthly revenue report](screenshots/workspace.png)
 
@@ -46,7 +46,7 @@ npm ci
 npm run dev
 ```
 
-The demo uses January 1, 2026 as the reporting reference, with an inclusive start and exclusive end. See the [environment table and deployment guide](docs/DEPLOYMENT.md) for production settings, hosted live access, and replay deployment.
+The demo uses January 1, 2026 as the reporting reference, with an inclusive start and exclusive end. See the [deployment guide](docs/DEPLOYMENT.md) for hosted PostgreSQL, Vercel and container settings.
 
 ## Try a question
 
@@ -107,9 +107,9 @@ The checked-in run passed **74 of 74 cases**, including **52 result-equivalence 
 
 ## Limits and roadmap
 
-The seed covers one retailer. The demo follows supported recipes, and its attribution is observational. Verification is strongest for the defined metrics and the reconciled demo comparisons. Provider quality and Snowflake warehouse behavior need separate live evaluations. The current deployment model uses one API worker for in-flight runs and browser-scoped sessions that expire.
+The seed covers one retailer. The demo follows supported recipes, and its attribution is observational. Verification is strongest for the defined metrics and the reconciled demo comparisons. Browser sessions expire after 24 hours by default.
 
-Next development priorities are a durable job queue and shared request limits, authenticated long-lived workspaces, and a broader paid-model benchmark over reviewed business metrics.
+Next development priorities include authenticated long-lived workspaces and a broader paid-model benchmark over reviewed business metrics.
 
 ## Contributing and license
 

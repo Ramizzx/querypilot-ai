@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     fiscal_start_month: int = Field(default=1, ge=1, le=12)
     browser_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     public_demo: bool = False
+    queue_enabled: bool = False
     enable_sql: bool = True
     live_enabled: bool = False
     live_access_token: SecretStr | None = None
@@ -59,9 +60,10 @@ class Settings(BaseSettings):
             raise ValueError("QP_DATABASE_URL must match the configured database dialect.")
         if self.dialect == "snowflake" and self.public_demo:
             raise ValueError("The public demo requires the seeded PostgreSQL dataset.")
-        if self.environment == "production":
+        if self.environment == "production" or self.queue_enabled:
             if make_url(self.state_url.get_secret_value()).drivername != "postgresql+psycopg":
-                raise ValueError("Production requires PostgreSQL for private session state.")
+                raise ValueError("Production and queued analyses require PostgreSQL for private session state.")
+        if self.environment == "production":
             if "*" in self.browser_origins:
                 raise ValueError("Production requires explicit browser origins.")
         if self.public_demo and self.dialect == "postgres":

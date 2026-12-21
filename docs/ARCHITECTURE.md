@@ -21,7 +21,7 @@ flowchart LR
 
 - The browser keeps its own random session credential. The API stores only its hash alongside an ownership check for every run, stream, export, SQL approval ticket, and pin.
 - LangGraph emits application-defined action events. Clients receive public step labels, duration, status, and succinct outcomes. Checkpoint state and model messages stay on the backend.
-- The PostgreSQL analytics role reads explicitly permitted columns. A second role owns the private checkpoint schema and has no analytics privileges. The migration owner is supplied only to the seed command.
+- The PostgreSQL analytics role reads explicitly permitted columns. A second role manages checkpoint tables in a private schema and has no analytics privileges. The migration owner is supplied only to the seed command.
 - SQL runs with bounded result size, per-statement timeouts, connection pool limits, an attempt budget, and an estimated plan ceiling. Approval applies only after validation.
 - Charts come from typed result arrays and an allowlisted renderer. The same evidence objects feed CSV, SQL, Markdown, HTML charts, and PDF exports.
 
@@ -35,10 +35,11 @@ Analysis fetch, clarification and approval resume, cancellation, exports and das
 
 | Profile | Workflow | Data source | State |
 | --- | --- | --- | --- |
+| Public seeded | Executes supported analyses, streams progress, and resumes checkpoints | Dedicated Neon PostgreSQL | Vercel Queues and private PostgreSQL session state |
 | Public replay | Interactive selection of recorded analyses | Reports captured from seeded PostgreSQL | Browser-local pins |
 | Local seeded | Executes predefined analyses, streams progress, resumes checkpoints | Seeded PostgreSQL | PostgreSQL through Compose, SQLite optional for development |
 | Private live | Structured intent, planning, SQL generation and repair with a configured provider | Approved PostgreSQL or Snowflake schema | PostgreSQL in production |
 
-One long-running FastAPI worker owns in-flight cancellation, concurrency, and rate counters. A durable queue and shared rate limiter would be needed before horizontal scaling. Completed and paused sessions are persisted. During restart, the service marks unfinished executions as failed.
+The public seeded profile uses PostgreSQL to coordinate concurrent runs, rate limits, and job deliveries. The local container owns in-flight runs and request limits in one process and marks an unfinished execution as failed on restart. Completed and paused sessions persist in both profiles.
 
 Key API and architecture references. [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence) · [FastAPI streaming responses](https://fastapi.tiangolo.com/advanced/custom-response/) · [SQLAlchemy PostgreSQL transactions](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html)

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["iad1"],
+  "functions": {
+    "backend/vercel_api.py": {
+      "maxDuration": 180,
+      "excludeFiles": "{frontend/**,screenshots/**,backend/tests/**,docs/**,evaluations/fixtures/**}"
+    }
+  }
+}

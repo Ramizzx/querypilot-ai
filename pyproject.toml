@@ -22,6 +22,7 @@ dependencies = [
   "sqlalchemy[asyncio]>=2.0,<2.1",
   "sqlglot>=28,<31",
   "uvicorn>=0.38,<1",
+  "vercel-queue[typed]>=0.11.5",
 ]
 
 [project.optional-dependencies]
@@ -39,6 +40,12 @@ dev = [
 
 [tool.uv]
 package = false
+
+[tool.vercel]
+entrypoint = "backend.vercel_api:app"
+
+[[tool.vercel.subscribers]]
+entrypoint = "backend.vercel_jobs"
 
 [tool.ruff]
 target-version = "py312"
