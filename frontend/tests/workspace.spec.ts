@@ -56,7 +56,8 @@ test("resumes after reload, follows context, pins a result, and exports PDF", as
   const downloaded = await pendingDownload;
   expect(downloaded.suggestedFilename()).toMatch(/\.pdf$/);
   await page.getByRole("link", { name: "Saved dashboards" }).click();
-  await expect(page.getByRole("heading", { name: "Revenue by region", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Saved dashboards", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revenue by region", level: 2 })).toBeVisible();
   await page.getByRole("combobox", { name: /Region/ }).selectOption("South");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("cell", { name: "South", exact: true })).toBeVisible();

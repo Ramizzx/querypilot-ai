@@ -1,6 +1,6 @@
 # Deployment
 
-The public demo uses a Next.js project, a separate FastAPI project, and a dedicated Neon PostgreSQL database. FastAPI streams progress over SSE. Vercel Queues runs analyses independently of the browser connection, and PostgreSQL stores checkpoints and session history. The seeded workflow uses no provider credentials. [Public production demo](https://querypilot-ai-blond.vercel.app)
+The public demo uses a Next.js project, a separate FastAPI project, and a dedicated Neon PostgreSQL database. FastAPI streams progress over SSE. Vercel Queues runs analyses independently of the browser connection, and PostgreSQL stores checkpoints and session history. The seeded workflow uses no provider credentials. [Public production demo](https://querypilot-ai-blond.vercel.app) · [API readiness](https://querypilot-ai-api.vercel.app/api/health)
 
 ## Vercel frontend
 
