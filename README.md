@@ -10,7 +10,7 @@ Try a fresh query on the public dataset, watch its progress, or pick up a paused
 
 ![Captioned recording of a fresh seeded analysis, live activity steps, and a paused analysis resumed after reloading](screenshots/live-demo-walkthrough.gif)
 
-[Download the MP4](screenshots/live-demo-walkthrough.mp4?raw=1)
+[Download the MP4](https://raw.githubusercontent.com/Ramizzx/querypilot-ai/main/screenshots/live-demo-walkthrough.mp4)
 
 ## What it does
 
