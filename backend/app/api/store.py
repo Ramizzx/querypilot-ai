@@ -5,6 +5,7 @@ from pathlib import Path
 from time import time
 from typing import Any
 
+import psycopg
 from fastapi import HTTPException
 from sqlalchemy import (
     JSON,
@@ -83,8 +84,10 @@ class Store:
         if self.url.drivername != "postgresql+psycopg":
             yield
             return
-        async with self.engine.begin() as connection:
-            await connection.execute(select(func.pg_advisory_xact_lock(76134017)))
+        # Checkpoint setup creates indexes concurrently, so the lock holder must remain outside a transaction.
+        url = self.url.set(drivername="postgresql").render_as_string(hide_password=False)
+        async with await psycopg.AsyncConnection.connect(url, autocommit=True, connect_timeout=6) as connection:
+            await connection.execute("SELECT pg_advisory_lock(76134017)")
             yield
 
     def _record_scope(self, key: str, owner: str, kind: str) -> Any:
